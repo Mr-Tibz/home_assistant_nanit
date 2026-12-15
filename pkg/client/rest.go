@@ -645,6 +645,18 @@ type pushDeviceResponsePayload struct {
 	} `json:"device"`
 }
 
+// What the Nanit app for Android 4.94.0 sends with the registration of a
+// phone. Seen on a real account: a device that had registered with API
+// version 1 and without the other headers got motion and sound, and did not
+// get the "baby standing" that the phone got at the same moment. The device
+// is the one that the push package names to the Firebase service.
+var pushDeviceHeaders = map[string]string{
+	"nanit-api-version": "8",
+	"X-Nanit-Service":   "4.94.0.477",
+	"X-Nanit-Platform":  "Android samsung SM-A217F",
+	"User-Agent":        "Dalvik/2.1.0 (Linux; U; Android 11; SM-A217F Build/RP1A.200720.012)",
+}
+
 // RegisterPushDevice tells the service to send the push notifications of
 // the account to the device with this token too, next to the phones with
 // the Nanit app. token is the address that the Firebase service has given
@@ -662,7 +674,9 @@ func (c *NanitClient) RegisterPushDevice(token string) (int64, error) {
 	}
 
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("nanit-api-version", "1")
+	for name, value := range pushDeviceHeaders {
+		req.Header.Set(name, value)
+	}
 
 	data := new(pushDeviceResponsePayload)
 	if err := c.FetchAuthorized(req, data); err != nil {

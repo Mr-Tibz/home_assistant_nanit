@@ -43,7 +43,7 @@ func TestNotificationDiscovery(t *testing.T) {
 	assert.Equal(t, "Notification", config["name"])
 	assert.Equal(t, "nanit_abc123_notification", config["unique_id"])
 	assert.Equal(t, "nanit/babies/abc123/notification", config["state_topic"])
-	assert.Equal(t, []interface{}{"sound", "motion", "cry", "temperature", "humidity", "other"}, config["event_types"])
+	assert.Equal(t, []interface{}{"sound", "motion", "cry", "standing", "temperature", "humidity", "other"}, config["event_types"])
 	assert.Equal(t, map[string]interface{}{"identifiers": []interface{}{"nanit_abc123"}, "name": "Nanit Robin", "manufacturer": "Nanit"}, config["device"])
 }
 

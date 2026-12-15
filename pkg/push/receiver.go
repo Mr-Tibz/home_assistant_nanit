@@ -44,6 +44,7 @@ var kinds = map[string]string{
 	"SOUND":                "sound",
 	"MOTION":               "motion",
 	"CAMERA_CRY_DETECTION": "cry",
+	"BABY_STANDING":        "standing",
 	"TEMPERATURE":          "temperature",
 	"HUMIDITY":             "humidity",
 }
@@ -53,7 +54,7 @@ const KindOther = "other"
 
 // Kinds returns every value that Kind can return.
 func Kinds() []string {
-	return []string{"sound", "motion", "cry", "temperature", "humidity", KindOther}
+	return []string{"sound", "motion", "cry", "standing", "temperature", "humidity", KindOther}
 }
 
 // Kind returns a short name for the kind of the notification, from a
@@ -93,6 +94,11 @@ var reconnectWaits = []time.Duration{5 * time.Second, 15 * time.Second, time.Min
 // one repeats. A registration makes a new device at two services, so it
 // is not tried often.
 var registerWaits = []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute, time.Hour}
+
+// registrationVersion - the form of the request that gives the Nanit
+// service the token. A session with an older form is registered again, with
+// the same device and token. 2: the request of the current Nanit app.
+const registrationVersion = 2
 
 // stableAfter - a connection that held this long was a good one, and the
 // next pause starts short again
@@ -253,8 +259,13 @@ func (r *Receiver) completeRegistration() error {
 		r.Store.Update(func(s *session.Session) { s.Push = &created })
 	}
 
-	if !registration.Registered {
+	if !registration.Registered || registration.Version < registrationVersion {
 		deviceID, err := r.Nanit.RegisterPushDevice(registration.Token)
+		if err != nil && registration.Registered {
+			// The earlier registration still brings what it brought
+			log.Warn().Err(err).Msg("Unable to renew the registration for push notifications, the earlier one stays until the next start")
+			return nil
+		}
 		if err != nil {
 			return fmt.Errorf("Nanit service: %w", err)
 		}
@@ -262,6 +273,7 @@ func (r *Receiver) completeRegistration() error {
 		registered := *registration
 		registered.Registered = true
 		registered.DeviceID = deviceID
+		registered.Version = registrationVersion
 		r.Store.Update(func(s *session.Session) { s.Push = &registered })
 
 		log.Info().Int64("device_id", deviceID).Msg("The Nanit service will send its push notifications to this program")

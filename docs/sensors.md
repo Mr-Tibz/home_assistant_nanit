@@ -61,6 +61,7 @@ With `NANIT_PUSH_ENABLED` (see [.env.sample](../.env.sample)), the app receives 
 | `sound` | `SOUND` |
 | `motion` | `MOTION` |
 | `cry` | `CAMERA_CRY_DETECTION` |
+| `standing` | `BABY_STANDING` |
 | `temperature` | `TEMPERATURE` |
 | `humidity` | `HUMIDITY` |
 | `other` | every other kind |
@@ -90,7 +91,7 @@ conditions:
 ### What to know
 
 - The app gets what the Nanit account is set to get. A kind of notification that is turned off in the Nanit app does not arrive, and some kinds need a paid plan of Nanit.
-- The app registers one device at the Firebase service of Google and tells the Nanit service to send to it, once. The registration is kept in the session file. To the Nanit service it is one more phone with the Nanit app. It takes none of the places that the camera has for streams.
+- The app registers one device at the Firebase service of Google and tells the Nanit service to send to it, once. It does so with the request of the Nanit app 4.94.0 (API version 8): a device that had registered with version 1 got motion and sound, and not a baby that stands. An installation that registered before is registered again at its next start, with the same device. The registration is kept in the session file. To the Nanit service it is one more phone with the Nanit app. It takes none of the places that the camera has for streams.
 - A notification that is older than 5 minutes when it arrives is dropped. After a time without a connection, the Firebase service delivers what it has kept.
 - Every message that arrives from the Firebase service leaves a line in the log (`Push message arrived`), and a second line says why when it is dropped. A notification that a phone has and that has no line here was not sent to this app.
 - A notification is published once, and is lost when there is no connection to the MQTT broker at that moment. After a restart of the app, the notifications of the last minutes can arrive a second time.
