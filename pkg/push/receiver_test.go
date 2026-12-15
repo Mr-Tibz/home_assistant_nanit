@@ -186,7 +186,7 @@ func TestReceiverRegistersOnceAndDeliversNotifications(t *testing.T) {
 
 	stored := store.Snapshot().Push
 	require.NotNil(t, stored)
-	assert.Equal(t, session.Push{AndroidID: 11, SecurityToken: 22, Token: "token-1", Registered: true, DeviceID: 77}, *stored)
+	assert.Equal(t, session.Push{AndroidID: 11, SecurityToken: 22, Token: "token-1", Registered: true, DeviceID: 77, Version: registrationVersion}, *stored)
 
 	service.send(tagDataMessage, notificationMessage("id-1", `{"type":"SOUND","baby_uid":"abc123","time":1763856000}`))
 
@@ -224,7 +224,7 @@ func TestReceiverUsesTheRegistrationOfTheSession(t *testing.T) {
 
 	store := newStore(t)
 	require.NoError(t, store.Update(func(s *session.Session) {
-		s.Push = &session.Push{AndroidID: 11, SecurityToken: 22, Token: "token-1", Registered: true, DeviceID: 77}
+		s.Push = &session.Push{AndroidID: 11, SecurityToken: 22, Token: "token-1", Registered: true, DeviceID: 77, Version: registrationVersion}
 	}))
 
 	nanit := &fakeNanit{}
@@ -247,6 +247,47 @@ func TestReceiverUsesTheRegistrationOfTheSession(t *testing.T) {
 	runner.Cancel()
 
 	assert.Empty(t, nanit.calls())
+}
+
+// A session of an earlier version of this program: the Nanit service gets
+// the same token again, in the form of the current Nanit app. When it
+// refuses, the earlier registration stays in use.
+func TestReceiverRenewsAnOlderRegistration(t *testing.T) {
+	for name, refusal := range map[string]error{"accepted": nil, "refused": errors.New("HTTP request failed: server responded with status code 422")} {
+		t.Run(name, func(t *testing.T) {
+			shortWaits(t)
+
+			older := session.Push{AndroidID: 11, SecurityToken: 22, Token: "token-1", Registered: true, DeviceID: 5}
+			store := newStore(t)
+			require.NoError(t, store.Update(func(s *session.Session) {
+				push := older
+				s.Push = &push
+			}))
+
+			nanit := &fakeNanit{err: refusal}
+			fake := newServices(t)
+			receiver := &Receiver{
+				Store: store,
+				Nanit: nanit,
+				register: func(string) (session.Push, error) {
+					t.Error("a new device was registered")
+					return session.Push{}, errors.New("not expected")
+				},
+				client: fake.client,
+			}
+
+			runner := utils.RunWithGracefulCancel(receiver.Run)
+			assert.Equal(t, "11", fake.connection().accept().User)
+			runner.Cancel()
+
+			want := older
+			if refusal == nil {
+				want.DeviceID, want.Version = 77, registrationVersion
+				assert.Equal(t, []string{"token-1"}, nanit.calls())
+			}
+			assert.Equal(t, want, *store.Snapshot().Push)
+		})
+	}
 }
 
 // The device is made, and then the Nanit service fails. The next try
@@ -337,7 +378,7 @@ func TestReceiverDropsANotificationThatIsTooOld(t *testing.T) {
 
 	store := newStore(t)
 	require.NoError(t, store.Update(func(s *session.Session) {
-		s.Push = &session.Push{AndroidID: 11, SecurityToken: 22, Token: "token-1", Registered: true}
+		s.Push = &session.Push{AndroidID: 11, SecurityToken: 22, Token: "token-1", Registered: true, Version: registrationVersion}
 	}))
 
 	fake := newServices(t)
@@ -376,7 +417,7 @@ func TestReceiverSurvivesAPanicOfItsHandler(t *testing.T) {
 
 	store := newStore(t)
 	require.NoError(t, store.Update(func(s *session.Session) {
-		s.Push = &session.Push{AndroidID: 11, SecurityToken: 22, Token: "token-1", Registered: true}
+		s.Push = &session.Push{AndroidID: 11, SecurityToken: 22, Token: "token-1", Registered: true, Version: registrationVersion}
 	}))
 
 	fake := newServices(t)
@@ -414,7 +455,7 @@ func TestReceiverIgnoresAMessageWithoutANotification(t *testing.T) {
 
 	store := newStore(t)
 	require.NoError(t, store.Update(func(s *session.Session) {
-		s.Push = &session.Push{AndroidID: 11, SecurityToken: 22, Token: "token-1", Registered: true}
+		s.Push = &session.Push{AndroidID: 11, SecurityToken: 22, Token: "token-1", Registered: true, Version: registrationVersion}
 	}))
 
 	fake := newServices(t)

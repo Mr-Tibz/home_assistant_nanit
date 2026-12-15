@@ -66,6 +66,9 @@ type deviceRequest struct {
 	auth        string
 	contentType string
 	apiVersion  string
+	service     string
+	platform    string
+	userAgent   string
 }
 
 // rotateTokens answers a renewal the way the real server does.
@@ -171,6 +174,9 @@ func newFakeAPI(t *testing.T) *fakeAPI {
 			auth:        r.Header.Get("Authorization"),
 			contentType: r.Header.Get("Content-Type"),
 			apiVersion:  r.Header.Get("nanit-api-version"),
+			service:     r.Header.Get("X-Nanit-Service"),
+			platform:    r.Header.Get("X-Nanit-Platform"),
+			userAgent:   r.Header.Get("User-Agent"),
 		}
 
 		if r.Method != http.MethodPost {
@@ -993,7 +999,10 @@ func TestRegisterPushDevice(t *testing.T) {
 	assert.Equal(t, "fcm-token", request.token)
 	assert.Equal(t, "access-1", request.auth)
 	assert.Equal(t, "application/json", request.contentType)
-	assert.Equal(t, "1", request.apiVersion)
+	assert.Equal(t, "8", request.apiVersion, "the version that the current app registers with")
+	assert.Equal(t, "4.94.0.477", request.service)
+	assert.Equal(t, "Android samsung SM-A217F", request.platform)
+	assert.Contains(t, request.userAgent, "SM-A217F")
 }
 
 // The request has a body, and it must arrive whole the second time too.

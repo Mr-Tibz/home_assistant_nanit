@@ -55,6 +55,10 @@ type Push struct {
 
 	// DeviceID - the number that the Nanit service gave the registration
 	DeviceID int64 `json:"deviceId,omitempty"`
+
+	// Version - the form of the request with which the Nanit service was
+	// given the token. Zero is the first form.
+	Version int `json:"version,omitempty"`
 }
 
 // Store - application session store context
