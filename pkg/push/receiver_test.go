@@ -1,6 +1,7 @@
 package push
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"net"
@@ -11,6 +12,8 @@ import (
 
 	"github.com/indiefan/home_assistant_nanit/pkg/session"
 	"github.com/indiefan/home_assistant_nanit/pkg/utils"
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -437,6 +440,43 @@ func TestReceiverIgnoresAMessageWithoutANotification(t *testing.T) {
 
 	assert.Equal(t, "SOUND", receive(t, notifications).Type, "a message without an ID is passed on")
 	assert.Equal(t, "HUMIDITY", receive(t, notifications).Type)
+}
+
+// A notification that a phone has and the app does not must be traceable at
+// the usual log level: either the message never came, or the log says why it
+// was dropped.
+func TestReceiverLogsEveryMessageAndEveryDrop(t *testing.T) {
+	var output bytes.Buffer
+	logger := log.Logger
+	log.Logger = zerolog.New(&output).Level(zerolog.InfoLevel)
+	t.Cleanup(func() { log.Logger = logger })
+
+	now := time.Unix(1763856000, 0)
+	delivered := 0
+	receiver := &Receiver{
+		OnNotification: func(Notification) { delivered++ },
+		now:            func() time.Time { return now },
+	}
+
+	message := func(id string, seconds int64) dataMessage {
+		return dataMessage{From: "sender", PersistentID: id, Data: []keyValue{
+			{Key: "notification", Value: fmt.Sprintf(`{"type":"BABY_STANDING","baby_uid":"abc123","time":%d}`, seconds)},
+		}}
+	}
+
+	receiver.handleMessage(message("id-1", now.Unix()))
+	assert.Equal(t, 1, delivered)
+	assert.Contains(t, output.String(), `"id":"id-1","from":"sender","keys":["notification"],"message":"Push message arrived"`)
+	assert.NotContains(t, output.String(), "dropped")
+
+	output.Reset()
+	receiver.handleMessage(message("id-1", now.Unix()))
+	assert.Contains(t, output.String(), "Push message arrived a second time, dropped")
+
+	output.Reset()
+	receiver.handleMessage(message("id-2", now.Add(-10*time.Minute).Unix()))
+	assert.Contains(t, output.String(), `"type":"BABY_STANDING","age":"10m0s","message":"Push notification is too old, dropped"`)
+	assert.Equal(t, 1, delivered)
 }
 
 func TestPause(t *testing.T) {
