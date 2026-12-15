@@ -306,18 +306,26 @@ func (r *Receiver) listen(done <-chan struct{}, registration session.Push) (err 
 	return client.Listen(done, told)
 }
 
-// handleMessage takes one message of the Firebase service.
+// handleMessage takes one message of the Firebase service. Every message
+// leaves a line in the log, and so does the reason when one is dropped: a
+// notification that is missing can then be told from one that the service
+// never sent.
 func (r *Receiver) handleMessage(message dataMessage) {
-	if id := message.PersistentID; id != "" && !r.remember(id) {
-		log.Debug().Str("id", id).Msg("Push message arrived a second time, dropped")
-		return
-	}
-
 	content, found := "", false
 	keys := make([]string, 0, len(message.Data))
 
 	for _, data := range message.Data {
 		keys = append(keys, data.Key)
+	}
+
+	log.Info().Str("id", message.PersistentID).Str("from", message.From).Strs("keys", keys).Msg("Push message arrived")
+
+	if id := message.PersistentID; id != "" && !r.remember(id) {
+		log.Info().Str("id", id).Msg("Push message arrived a second time, dropped")
+		return
+	}
+
+	for _, data := range message.Data {
 		log.Debug().Str("key", data.Key).Str("value", data.Value).Msg("Push message data")
 
 		if data.Key == "notification" {
@@ -337,7 +345,7 @@ func (r *Receiver) handleMessage(message dataMessage) {
 	}
 
 	if age := r.time().Sub(notification.Time); !notification.Time.IsZero() && age > maxAge {
-		log.Debug().Str("type", notification.Type).Str("age", age.Round(time.Second).String()).Msg("Push notification is too old, dropped")
+		log.Info().Str("type", notification.Type).Str("age", age.Round(time.Second).String()).Msg("Push notification is too old, dropped")
 		return
 	}
 
